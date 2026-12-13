@@ -10,16 +10,21 @@ export async function POST(req: NextRequest) {
     const hook = String(body?.hook || "").trim();
     const script = String(body?.script || "").trim();
     const category = String(body?.category || "").trim();
+    const imageUrl = String(body?.imageUrl || "").trim();
 
     const falKey = process.env.FAL_KEY;
 
     if (!falKey) {
-      return NextResponse.json({
-        videoUrl: FALLBACK_VIDEO_URL,
-        mode: "fallback-no-key",
-        message:
-          "FAL_KEY belum terbaca di server Vercel. Menampilkan video pratinjau.",
-      });
+      return NextResponse.json(
+        {
+          error: "FAL_KEY belum terbaca di server Vercel.",
+          videoUrl: FALLBACK_VIDEO_URL,
+          mode: "fallback-no-key",
+          message:
+            "FAL_KEY belum terbaca di server Vercel. Menampilkan video pratinjau.",
+        },
+        { status: 200 }
+      );
     }
 
     const prompt = [
@@ -33,32 +38,40 @@ export async function POST(req: NextRequest) {
       .filter(Boolean)
       .join(" ");
 
+    const payload: Record<string, unknown> = {
+      prompt,
+      aspect_ratio: "9:16",
+    };
+
+    if (imageUrl) {
+      payload.image_url = imageUrl;
+    }
+
     const response = await fetch("https://fal.run/fal-ai/fast-svd", {
       method: "POST",
       headers: {
         Authorization: `Key ${falKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        prompt,
-        aspect_ratio: "9:16",
-      }),
+      body: JSON.stringify(payload),
     });
 
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      const errorMessage =
-        data?.detail ||
-        data?.message ||
-        `Permintaan ke fal.ai gagal (status ${response.status}).`;
+      const detail =
+        typeof data?.detail === "string"
+          ? data.detail
+          : Array.isArray(data?.detail)
+          ? data.detail.map((d: { msg?: string }) => d?.msg || "").join("; ")
+          : data?.message || `Status ${response.status}`;
 
       return NextResponse.json(
         {
-          error: errorMessage,
+          error: detail,
           videoUrl: FALLBACK_VIDEO_URL,
           mode: "fallback-error",
-          message: `${errorMessage} Menampilkan video pratinjau.`,
+          message: `fal.ai mengembalikan error (${detail}). Menampilkan video pratinjau.`,
         },
         { status: 502 }
       );
@@ -76,7 +89,7 @@ export async function POST(req: NextRequest) {
       mode: generatedUrl ? "fal-ai" : "fallback-no-url",
       message: generatedUrl
         ? "Video AI berhasil dibuat melalui fal.ai."
-        : "Respons diterima dari fal.ai tanpa URL video; menampilkan video pratinjau.",
+        : "Respons fal.ai diterima tanpa URL video; menampilkan video pratinjau.",
     });
   } catch (err) {
     const message =
@@ -87,7 +100,7 @@ export async function POST(req: NextRequest) {
         error: message,
         videoUrl: FALLBACK_VIDEO_URL,
         mode: "fallback-error",
-        message: `${message} Menampilkan video pratinjau.`,
+        message: `Error server: ${message}. Menampilkan video pratinjau.`,
       },
       { status: 500 }
     );
