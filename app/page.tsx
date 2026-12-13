@@ -66,18 +66,46 @@ export default function Home() {
     localStorage.setItem("affiliate-studio-history", JSON.stringify(next));
     setNotice("Konsep konten berhasil dibuat. Klik 'Buat video otomatis' untuk menguji pratinjau video.");
   };
-
-  const generateAutoVideo = () => {
+   const generateAutoVideo = async () => {
     if (!result) return;
     setIsRenderingVideo(true);
     setVideoUrl("");
-    setNotice("Sedang menyiapkan pratinjau video otomatis...");
-    setTimeout(() => {
+    setNotice("Mengirim permintaan ke /api/generate-video (fal.ai)...");
+
+    try {
+      const res = await fetch("/api/generate-video", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          product: result.product,
+          hook: result.hook,
+          script: result.script,
+          category: form.category,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (data?.videoUrl) {
+        setVideoUrl(data.videoUrl);
+      }
+
+      if (!res.ok) {
+        setNotice(
+          data?.error ||
+            "Permintaan video mengalami kendala; menampilkan video pratinjau."
+        );
+      } else {
+        setNotice(data?.message || "Proses video selesai.");
+      }
+    } catch {
       setVideoUrl(SAMPLE_VIDEO_URL);
+      setNotice("Gagal menghubungi /api/generate-video. Menampilkan video pratinjau.");
+    } finally {
       setIsRenderingVideo(false);
-      setNotice("Pratinjau video siap diputar. Langkah berikutnya bisa dihubungkan ke API video AI eksternal.");
-    }, 2000);
+    }
   };
+
 
   const copy = async (text: string) => {
     try { await navigator.clipboard.writeText(text); setNotice("Berhasil disalin."); }
