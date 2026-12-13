@@ -7,6 +7,8 @@ interface FormState {
   category: string;
   hook: string;
   script: string;
+  imageDataUrl: string;
+  imageName: string;
 }
 
 interface ContentResult {
@@ -15,6 +17,8 @@ interface ContentResult {
   hook: string;
   script: string;
   caption: string;
+  imageDataUrl: string;
+  imageName: string;
 }
 
 interface HistoryItem extends ContentResult {
@@ -32,6 +36,8 @@ export default function HomePage() {
     category: "Aksesori",
     hook: "",
     script: "",
+    imageDataUrl: "",
+    imageName: "",
   });
 
   const [result, setResult] = useState<ContentResult | null>(null);
@@ -39,7 +45,7 @@ export default function HomePage() {
   const [isRenderingVideo, setIsRenderingVideo] = useState<boolean>(false);
   const [videoUrl, setVideoUrl] = useState<string>("");
   const [notice, setNotice] = useState<string>(
-    "Isi detail produk lalu buat konsep konten untuk mulai membuat video otomatis."
+    "Isi detail produk & upload gambar produk, lalu buat konsep konten."
   );
 
   useEffect(() => {
@@ -55,6 +61,46 @@ export default function HomePage() {
       // Abaikan jika localStorage tidak tersedia
     }
   }, []);
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setNotice("Pilih file gambar (JPG, PNG, WEBP, dll.).");
+      return;
+    }
+
+    // Batasi ukuran agar payload request ke API tetap ringan
+    if (file.size > 4 * 1024 * 1024) {
+      setNotice("Ukuran gambar maksimal 4 MB agar cepat diproses.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === "string" ? reader.result : "";
+      setForm((prev) => ({
+        ...prev,
+        imageDataUrl: dataUrl,
+        imageName: file.name,
+      }));
+      setNotice(`Gambar produk "${file.name}" berhasil dipilih.`);
+    };
+    reader.onerror = () => {
+      setNotice("Gagal membaca file gambar.");
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const clearImage = () => {
+    setForm((prev) => ({
+      ...prev,
+      imageDataUrl: "",
+      imageName: "",
+    }));
+    setNotice("Gambar produk dihapus.");
+  };
 
   const handleGenerateConcept = (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,6 +122,8 @@ export default function HomePage() {
       hook,
       script,
       caption,
+      imageDataUrl: form.imageDataUrl,
+      imageName: form.imageName,
     };
 
     setResult(nextResult);
@@ -101,14 +149,16 @@ export default function HomePage() {
       // Abaikan jika gagal menyimpan ke localStorage
     }
 
-    setNotice("Konsep konten berhasil dibuat. Klik 'Buat video otomatis' untuk memproses video.");
+    setNotice(
+      "Konsep konten berhasil dibuat. Klik 'Buat video otomatis' untuk memproses video."
+    );
   };
 
   const generateAutoVideo = async () => {
     if (!result) return;
     setIsRenderingVideo(true);
     setVideoUrl("");
-    setNotice("Mengirim permintaan ke /api/generate-video (fal.ai)...");
+    setNotice("Mengirim permintaan ke /api/generate-video...");
 
     try {
       const res = await fetch("/api/generate-video", {
@@ -118,7 +168,8 @@ export default function HomePage() {
           product: result.product,
           hook: result.hook,
           script: result.script,
-          category: form.category,
+          category: result.category,
+          imageUrl: result.imageDataUrl || "",
         }),
       });
 
@@ -127,7 +178,8 @@ export default function HomePage() {
 
       if (!res.ok) {
         setNotice(
-          data?.error ||
+          data?.message ||
+            data?.error ||
             "Permintaan video mengalami kendala; menampilkan video pratinjau."
         );
       } else {
@@ -135,7 +187,9 @@ export default function HomePage() {
       }
     } catch {
       setVideoUrl(SAMPLE_VIDEO_URL);
-      setNotice("Gagal menghubungi /api/generate-video. Menampilkan video pratinjau.");
+      setNotice(
+        "Gagal menghubungi /api/generate-video. Menampilkan video pratinjau."
+      );
     } finally {
       setIsRenderingVideo(false);
     }
@@ -225,6 +279,43 @@ export default function HomePage() {
 
             <div>
               <label className="mb-1 block text-sm text-slate-300">
+                Upload Gambar Produk (untuk dibuatkan video)
+              </label>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleImageChange}
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-violet-600 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white hover:file:bg-violet-500"
+              />
+
+              {form.imageDataUrl && (
+                <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-950 p-3">
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={form.imageDataUrl}
+                      alt={form.imageName || "Gambar produk"}
+                      className="h-14 w-14 rounded-lg object-cover"
+                    />
+                    <div className="text-xs text-slate-300">
+                      <div className="font-medium text-white">
+                        {form.imageName || "Gambar produk"}
+                      </div>
+                      <div className="text-slate-400">Siap dipakai ke video</div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={clearImage}
+                    className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-700"
+                  >
+                    Hapus
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm text-slate-300">
                 Hook Pembuka
               </label>
               <input
@@ -272,6 +363,13 @@ export default function HomePage() {
             {result ? (
               <>
                 <div className="rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm leading-relaxed text-slate-200">
+                  {result.imageDataUrl && (
+                    <img
+                      src={result.imageDataUrl}
+                      alt={result.product}
+                      className="mb-3 h-40 w-full rounded-xl object-cover"
+                    />
+                  )}
                   <div className="mb-1 font-semibold text-white">
                     {result.product}
                   </div>
@@ -323,7 +421,7 @@ export default function HomePage() {
                   ) : (
                     <div className="flex aspect-video w-full items-center justify-center rounded-xl border border-dashed border-slate-800 bg-slate-900/60 px-4 text-center text-xs text-slate-400">
                       {isRenderingVideo
-                        ? "Sedang mengirim permintaan ke /api/generate-video..."
+                        ? "Sedang memproses video..."
                         : `Klik "Buat video otomatis" untuk menghasilkan video bagi produk: ${result.product}.`}
                     </div>
                   )}
