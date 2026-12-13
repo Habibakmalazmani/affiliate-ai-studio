@@ -3,6 +3,10 @@ import { NextRequest, NextResponse } from "next/server";
 const FALLBACK_VIDEO_URL =
   "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4";
 
+// Ganti endpoint model sesuai model aktif di fal.ai (misalnya image-to-video / text-to-video)
+const IMAGE_TO_VIDEO_MODEL = "fal-ai/kling-video/v1.6/pro/image-to-video";
+const TEXT_TO_VIDEO_MODEL = "fal-ai/kling-video/v1.6/pro/text-to-video";
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -33,21 +37,28 @@ export async function POST(req: NextRequest) {
       `Product: ${product}.`,
       hook ? `Hook: ${hook}.` : "",
       script ? `Scene flow: ${script}.` : "",
-      "Clean lighting, sharp product focus, dynamic camera motion, no watermark.",
+      "Clean lighting, sharp product focus, smooth camera motion, no watermark.",
     ]
       .filter(Boolean)
       .join(" ");
 
-    const payload: Record<string, unknown> = {
-      prompt,
-      aspect_ratio: "9:16",
-    };
+    const hasImage = Boolean(imageUrl);
+    const endpoint = hasImage ? IMAGE_TO_VIDEO_MODEL : TEXT_TO_VIDEO_MODEL;
 
-    if (imageUrl) {
-      payload.image_url = imageUrl;
-    }
+    const payload: Record<string, unknown> = hasImage
+      ? {
+          prompt,
+          image_url: imageUrl,
+          duration: "5",
+          aspect_ratio: "9:16",
+        }
+      : {
+          prompt,
+          duration: "5",
+          aspect_ratio: "9:16",
+        };
 
-    const response = await fetch("https://fal.run/fal-ai/fast-svd", {
+    const response = await fetch(`https://fal.run/${endpoint}`, {
       method: "POST",
       headers: {
         Authorization: `Key ${falKey}`,
@@ -71,7 +82,7 @@ export async function POST(req: NextRequest) {
           error: detail,
           videoUrl: FALLBACK_VIDEO_URL,
           mode: "fallback-error",
-          message: `fal.ai mengembalikan error (${detail}). Menampilkan video pratinjau.`,
+          message: `fal.ai (${endpoint}) error: ${detail}. Menampilkan video pratinjau.`,
         },
         { status: 502 }
       );
@@ -88,8 +99,8 @@ export async function POST(req: NextRequest) {
       videoUrl: generatedUrl || FALLBACK_VIDEO_URL,
       mode: generatedUrl ? "fal-ai" : "fallback-no-url",
       message: generatedUrl
-        ? "Video AI berhasil dibuat melalui fal.ai."
-        : "Respons fal.ai diterima tanpa URL video; menampilkan video pratinjau.",
+        ? `Video AI berhasil dibuat via ${endpoint}!`
+        : `Respons diterima dari ${endpoint} tanpa URL video; menampilkan video pratinjau.`,
     });
   } catch (err) {
     const message =
